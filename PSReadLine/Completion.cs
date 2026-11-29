@@ -814,6 +814,9 @@ namespace Microsoft.PowerShell
             }
             else
             {
+                // When PredictionViewStyle is ListView, the prediction list can exceed the completion
+                // menu height. Clear old lines first to avoid overlapping the next prompt.
+                _prediction.ActiveView.Clear(true);
                 menu.DrawMenu(null, menuSelect: false);
                 InvokePrompt(key: null, arg: _console.CursorTop);
             }
