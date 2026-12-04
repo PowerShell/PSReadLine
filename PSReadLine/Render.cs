@@ -1174,14 +1174,16 @@ namespace Microsoft.PowerShell
 
         private void GetRegion(out int start, out int length)
         {
-            if (_mark < _current)
+            // The virtual endpoint is meaningful only while a visual selection is active.
+            int current = _visualSelectionCommandCount > 0 ? _visualSelectionCursor ?? _current : _current;
+            if (_mark < current)
             {
                 start = _mark;
-                length = _current - start;
+                length = current - start;
             }
             else
             {
-                start = _current;
+                start = current;
                 length = _mark - start;
             }
         }

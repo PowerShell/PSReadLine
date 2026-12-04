@@ -395,6 +395,46 @@ namespace Test
         }
 
         [SkippableFact]
+        public void ViSelectForwardCharAtEndOfLine()
+        {
+            TestSetup(KeyMode.Vi);
+            using (PSConsoleReadLine.UseViCommandModeTables())
+            {
+                PSConsoleReadLine.SetKeyHandler(new[] {"v"}, PSConsoleReadLine.SelectForwardChar, "", "");
+                PSConsoleReadLine.SetKeyHandler(new[] {"b"}, PSConsoleReadLine.SelectBackwardChar, "", "");
+            }
+
+            Test("echo", Keys(
+                "echo", _.Escape,
+                'l', CheckThat(() => AssertCursorLeftIs(3)),
+                'h', CheckThat(() => AssertCursorLeftIs(2)),
+                'l', CheckThat(() => AssertCursorLeftIs(3)),
+                'v',
+                CheckThat(() =>
+                {
+                    PSConsoleReadLine.GetSelectionState(out int start, out int length);
+                    Assert.Equal(3, start);
+                    Assert.Equal(1, length);
+                }),
+                'b',
+                CheckThat(() =>
+                {
+                    PSConsoleReadLine.GetSelectionState(out int start, out int length);
+                    Assert.Equal(3, start);
+                    Assert.Equal(0, length);
+                }),
+                'v', 'J',
+                'h', '2', 'v',
+                CheckThat(() =>
+                {
+                    PSConsoleReadLine.GetSelectionState(out int start, out int length);
+                    Assert.Equal(2, start);
+                    Assert.Equal(2, length);
+                    AssertCursorLeftIs(3);
+                })));
+        }
+
+        [SkippableFact]
         public void SelectBackwardWord()
         {
             TestSetup(KeyMode.Cmd);

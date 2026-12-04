@@ -29,6 +29,8 @@ namespace Microsoft.PowerShell
         }
         private YankLastArgState _yankLastArgState;
         private int _visualSelectionCommandCount;
+        // The selection can include the final character while the Vi command cursor stays on it.
+        private int? _visualSelectionCursor;
 
         // Pattern to check for CLI parameters like '--json'.
         // Valid characters are 'a-z', 'A-Z', '0-9', '_' (all covered by '\w'), and '-'.
@@ -353,11 +355,16 @@ namespace Microsoft.PowerShell
             }
         }
 
-        private void VisualSelectionCommon(Action action, bool forceSetMark = false)
+        private void VisualSelectionCommon(Action action, bool forceSetMark = false, bool preserveVirtualCursor = false)
         {
             if (_singleton._visualSelectionCommandCount == 0 || forceSetMark)
             {
                 SetMark();
+            }
+
+            if (_singleton._visualSelectionCommandCount == 0 || forceSetMark || !preserveVirtualCursor)
+            {
+                _singleton._visualSelectionCursor = null;
             }
             _singleton._visualSelectionCommandCount += 1;
             action();
@@ -369,7 +376,20 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void SelectBackwardChar(ConsoleKeyInfo? key = null, object arg = null)
         {
-            _singleton.VisualSelectionCommon(() => BackwardChar(key, arg));
+            _singleton.VisualSelectionCommon(() =>
+            {
+                if (InViCommandMode())
+                {
+                    if (TryGetArgAsInt(arg, out var numericArg, 1))
+                    {
+                        _singleton.MoveSelectionCursor(-(long)numericArg);
+                    }
+                }
+                else
+                {
+                    BackwardChar(key, arg);
+                }
+            }, preserveVirtualCursor: true);
         }
 
         /// <summary>
@@ -377,7 +397,37 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void SelectForwardChar(ConsoleKeyInfo? key = null, object arg = null)
         {
-            _singleton.VisualSelectionCommon(() => ForwardChar(key, arg));
+            _singleton.VisualSelectionCommon(() =>
+            {
+                if (InViCommandMode())
+                {
+                    if (TryGetArgAsInt(arg, out var numericArg, 1))
+                    {
+                        _singleton.MoveSelectionCursor(numericArg);
+                    }
+                }
+                else
+                {
+                    ForwardChar(key, arg);
+                }
+            }, preserveVirtualCursor: true);
+        }
+
+        private void MoveSelectionCursor(long offset)
+        {
+            int current = _visualSelectionCursor ?? _current;
+            long target = Math.Max(0, Math.Min((long)_buffer.Length, current + offset));
+
+            if (_buffer.Length > 0 && target == _buffer.Length)
+            {
+                _visualSelectionCursor = _buffer.Length;
+                SetCursorPosition(_buffer.Length - 1);
+            }
+            else
+            {
+                _visualSelectionCursor = null;
+                SetCursorPosition((int)target);
+            }
         }
 
         /// <summary>
@@ -433,6 +483,7 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void SelectAll(ConsoleKeyInfo? key = null, object arg = null)
         {
+            _singleton._visualSelectionCursor = null;
             _singleton._visualSelectionCommandCount += 1;
             _singleton._mark = 0;
             _singleton._current = _singleton._buffer.Length;

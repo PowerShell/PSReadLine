@@ -846,6 +846,7 @@ namespace Microsoft.PowerShell
             bool undo = false;
 
             int savedUserMark = _mark;
+            _visualSelectionCursor = null;
             _visualSelectionCommandCount++;
 
             // Get the unambiguous prefix, possibly removing the first quote
