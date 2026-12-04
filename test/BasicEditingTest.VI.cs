@@ -18,6 +18,25 @@ namespace Test
         }
 
         [SkippableFact]
+        public void ViDeleteLineAfterValidationError()
+        {
+            TestSetup(KeyMode.Vi);
+            PSConsoleReadLine.SetKeyHandler(new[] { "Enter" }, PSConsoleReadLine.ValidateAndAcceptLine, "", "");
+
+            Test("", Keys(
+                "Write-Output )", _.Enter,
+                CheckThat(() => AssertLineIs("Write-Output )")),
+                _.Escape, "dd",
+                CheckThat(() => AssertLineIs("")),
+                'u',
+                CheckThat(() => AssertLineIs("Write-Output )")),
+                "dd",
+                CheckThat(() => AssertLineIs("")),
+                _.Enter
+                ));
+        }
+
+        [SkippableFact]
         public void ViAppend()
         {
             TestSetup(KeyMode.Vi);

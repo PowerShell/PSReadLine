@@ -759,6 +759,12 @@ namespace Microsoft.PowerShell
 
             _singleton._buffer.Remove(range.Offset, range.Count);
 
+            if (_singleton._statusIsErrorMessage)
+            {
+                // The caller renders after moving the cursor into the shortened buffer.
+                _singleton.ClearStatusMessage(render: false);
+            }
+
             _singleton.SaveEditItem(
                 EditItemDeleteLines.Create(
                     deleteText,
