@@ -744,6 +744,67 @@ namespace Test
         }
 
         [SkippableFact]
+        public void MenuCompletions_ReflowAfterResize()
+        {
+            Skip.If(ScreenReaderModeEnabled, "Menu completions are not supported in screen reader mode.");
+            var console = new BasicScrollingConsole(keyboardLayout: _, width: 60, height: 20);
+            TestSetup(console, KeyMode.Cmd, new KeyHandler("Ctrl+Spacebar", PSConsoleReadLine.MenuComplete));
+
+            Test("Get-Many9", Keys(
+                "Get-Many", _.Ctrl_Spacebar, _.DownArrow,
+                CheckThat(() => console.Shrink(35)),
+                _.RightArrow, _.Enter,
+                _.Enter
+                ));
+        }
+
+        [SkippableFact]
+        public void MenuCompletions_BackspaceAfterResize()
+        {
+            Skip.If(ScreenReaderModeEnabled, "Menu completions are not supported in screen reader mode.");
+            var console = new BasicScrollingConsole(keyboardLayout: _, width: 60, height: 20);
+            TestSetup(console, KeyMode.Cmd, new KeyHandler("Ctrl+Spacebar", PSConsoleReadLine.MenuComplete));
+
+            Test("Get-Many8", Keys(
+                "Get-Many", _.Ctrl_Spacebar, "1",
+                CheckThat(() => console.Shrink(35)),
+                _.Backspace, _.RightArrow, _.Enter, _.Enter
+                ));
+        }
+
+        [SkippableFact]
+        public void MenuCompletions_CancelWhenResizedMenuDoesNotFit()
+        {
+            Skip.If(ScreenReaderModeEnabled, "Menu completions are not supported in screen reader mode.");
+            var console = new BasicScrollingConsole(keyboardLayout: _, width: 60, height: 20);
+            TestSetup(console, KeyMode.Cmd, new KeyHandler("Ctrl+Spacebar", PSConsoleReadLine.MenuComplete));
+
+            Test("Get-Many local", Keys(
+                "Get-Many", _.Ctrl_Spacebar,
+                CheckThat(() => console.Shrink(23, 8)),
+                _.Enter,
+                CheckThat(() => AssertLineIs("Get-Many")),
+                " local", _.Enter
+                ));
+        }
+
+        [SkippableFact]
+        public void MenuCompletions_CancelWhenUnfilteredMenuDoesNotFit()
+        {
+            Skip.If(ScreenReaderModeEnabled, "Menu completions are not supported in screen reader mode.");
+            var console = new BasicScrollingConsole(keyboardLayout: _, width: 60, height: 20);
+            TestSetup(console, KeyMode.Cmd, new KeyHandler("Ctrl+Spacebar", PSConsoleReadLine.MenuComplete));
+
+            Test("Get-Many local", Keys(
+                "Get-Many", _.Ctrl_Spacebar, "1",
+                CheckThat(() => console.Shrink(23, 8)),
+                _.Backspace,
+                CheckThat(() => AssertLineIs("Get-Many")),
+                " local", _.Enter
+                ));
+        }
+
+        [SkippableFact]
         public void MenuCompletions_Navigation7()
         {
             Skip.If(ScreenReaderModeEnabled, "Menu completions are not supported in screen reader mode.");

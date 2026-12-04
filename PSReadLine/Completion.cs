@@ -449,6 +449,13 @@ namespace Microsoft.PowerShell
             internal CompletionResult CurrentMenuItem => MenuItems[CurrentSelection];
             internal int CurrentSelection;
 
+            public void UpdateLayout(int bufferWidth)
+            {
+                ColumnWidth = Math.Min(MenuItems.Max(c => LengthInBufferCells(c.ListItemText)) + 2, bufferWidth);
+                Columns = Math.Max(1, bufferWidth / ColumnWidth);
+                Rows = (MenuItems.Count + Columns - 1) / Columns;
+            }
+
             public void DrawMenu(Menu previousMenu, bool menuSelect)
             {
                 IConsole console = Singleton._console;
@@ -720,18 +727,20 @@ namespace Microsoft.PowerShell
 
         private Menu CreateCompletionMenu(Collection<CompletionResult> matches)
         {
-            var bufferWidth = _console.BufferWidth;
-            var colWidth = Math.Min(matches.Max(c => LengthInBufferCells(c.ListItemText)) + 2, bufferWidth);
-            var columns = Math.Max(1, bufferWidth / colWidth);
-
-            return new Menu
+            var menu = new Menu
             {
                 Singleton = this,
-                ColumnWidth = colWidth,
-                Columns = columns,
-                Rows = (matches.Count + columns - 1) / columns,
                 MenuItems = matches,
             };
+            menu.UpdateLayout(_console.BufferWidth);
+            return menu;
+        }
+
+        private bool CompletionMenuFits(Menu menu)
+        {
+            var end = ConvertOffsetToPoint(_buffer.Length);
+            menu.BufferLines = end.Y - _initialY + 1 + _options.ExtraPromptLineCount;
+            return menu.BufferLines + menu.Rows <= _console.WindowHeight;
         }
 
         private Collection<CompletionResult> FilterCompletions(CommandCompletion completion, string completionFilter)
@@ -795,20 +804,7 @@ namespace Microsoft.PowerShell
 
             var menu = CreateCompletionMenu(completions.CompletionMatches);
 
-            if (menuSelect)
-            {
-                // Make sure the menu and line can appear on the screen at the same time,
-                // if not, we'll skip the menu.
-
-                var endBufferPoint = ConvertOffsetToPoint(_buffer.Length);
-                menu.BufferLines = endBufferPoint.Y - _initialY + 1 + _options.ExtraPromptLineCount;
-                if (menu.BufferLines + menu.Rows > _console.WindowHeight)
-                {
-                    menuSelect = false;
-                }
-            }
-
-            if (menuSelect)
+            if (menuSelect && CompletionMenuFits(menu))
             {
                 MenuCompleteImpl(menu, completions);
             }
@@ -863,6 +859,10 @@ namespace Microsoft.PowerShell
 
             bool processingKeys = true;
             int previousSelection = -1;
+            int bufferWidth = _console.BufferWidth;
+            int bufferHeight = _console.BufferHeight;
+            int windowHeight = _console.WindowHeight;
+            bool menuDrawn = true;
 
             while (processingKeys)
             {
@@ -940,6 +940,42 @@ namespace Microsoft.PowerShell
                 }
 
                 var nextKey = ReadKey();
+                if (bufferWidth != _console.BufferWidth || bufferHeight != _console.BufferHeight ||
+                    windowHeight != _console.WindowHeight)
+                {
+                    bufferWidth = _console.BufferWidth;
+                    bufferHeight = _console.BufferHeight;
+                    windowHeight = _console.WindowHeight;
+
+                    // The previous layout may refer to positions outside the resized buffer.
+                    int firstOldRow = Math.Max(0, menu.Top);
+                    int lastOldRow = Math.Min(bufferHeight, menu.Top + menu.Rows + menu.ToolTipLines);
+                    if (lastOldRow > firstOldRow)
+                    {
+                        WriteBlankLines(firstOldRow, lastOldRow - firstOldRow);
+                    }
+
+                    menu.ToolTipLines = 0;
+                    menu.UpdateLayout(bufferWidth);
+                    foreach (var previousMenu in menuStack)
+                    {
+                        previousMenu?.UpdateLayout(bufferWidth);
+                    }
+
+                    Render(force: true);
+                    if (!CompletionMenuFits(menu))
+                    {
+                        menuDrawn = false;
+                        undo = true;
+                        _visualSelectionCommandCount = 0;
+                        _mark = savedUserMark;
+                        break;
+                    }
+
+                    menu.DrawMenu(null, menuSelect: true);
+                    menu.UpdateMenuSelection(menu.CurrentSelection, select: true, Options.ShowToolTips, Options._emphasisColor);
+                }
+
                 if (nextKey == Keys.RightArrow) { menu.MoveRight(); }
                 else if (nextKey == Keys.LeftArrow) { menu.MoveLeft(); }
                 else if (nextKey == Keys.DownArrow) { menu.MoveDown(); }
@@ -993,6 +1029,14 @@ namespace Microsoft.PowerShell
                         int pos = FindUserCompletionTextPosition(newMenu.CurrentMenuItem, userCompletionText);
                         if (pos >= 0)
                         {
+                            if (!CompletionMenuFits(newMenu))
+                            {
+                                undo = true;
+                                _visualSelectionCommandCount = 0;
+                                _mark = savedUserMark;
+                                break;
+                            }
+
                             newMenu = menuStack.Pop();
                             newMenu.DrawMenu(menu, menuSelect: true);
 
@@ -1140,7 +1184,10 @@ namespace Microsoft.PowerShell
                 }
             }
 
-            menu.Clear();
+            if (menuDrawn)
+            {
+                menu.Clear();
+            }
 
             var lastInsert = ((GroupedEdit) _edits[_edits.Count - 1])._groupedEditItems[1];
             Debug.Assert(lastInsert is EditItemInsertString, "The only edits possible here are pairs of Delete/Insert");

@@ -64,10 +64,10 @@ namespace Test
         internal Exception validationFailure;
 
         protected readonly CHAR_INFO[] buffer;
-        protected readonly int _bufferWidth;
-        protected readonly int _windowWidth;
-        protected readonly int _bufferHeight;
-        protected readonly int _windowHeight;
+        protected int _bufferWidth;
+        protected int _windowWidth;
+        protected int _bufferHeight;
+        protected int _windowHeight;
         protected dynamic _keyboardLayout;
 
         private bool _ignoreNextNewline;
@@ -395,6 +395,17 @@ namespace Test
 
     internal class BasicScrollingConsole : TestConsole
     {
+        internal void Shrink(int width, int? height = null)
+        {
+            _bufferWidth = _windowWidth = width;
+            CursorLeft = Math.Min(CursorLeft, width - 1);
+            if (height.HasValue)
+            {
+                _bufferHeight = _windowHeight = height.Value;
+                CursorTop = Math.Min(CursorTop, height.Value - 1);
+            }
+        }
+
         private int _offset;
 
         internal BasicScrollingConsole(dynamic keyboardLayout, int width, int height)
