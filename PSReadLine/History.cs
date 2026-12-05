@@ -117,6 +117,8 @@ namespace Microsoft.PowerShell
             "password|asplaintext|token|apikey|secret",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+        private static readonly Encoding s_historyFileEncoding = new UTF8Encoding(false, false);
+
         private static readonly HashSet<string> s_SecretMgmtCommands = new(StringComparer.OrdinalIgnoreCase)
         {
             "Get-Secret",
@@ -363,7 +365,10 @@ namespace Microsoft.PowerShell
                     retry_after_creating_directory:
                     try
                     {
-                        using (var file = overwritten ? File.CreateText(Options.HistorySavePath) : File.AppendText(Options.HistorySavePath))
+                        using (var file = new StreamWriter(
+                            Options.HistorySavePath,
+                            append: !overwritten,
+                            encoding: s_historyFileEncoding))
                         {
                             for (var i = start; i <= end; i++)
                             {
