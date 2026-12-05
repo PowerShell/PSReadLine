@@ -35,6 +35,36 @@ namespace Test
         }
 
         [SkippableFact]
+        public void HistoryCanSaveUnpairedSurrogate()
+        {
+            TestSetup(KeyMode.Cmd);
+
+            var options = PSConsoleReadLine.GetOptions();
+            var oldHistoryFilePath = options.HistorySavePath;
+            var oldHistorySaveStyle = options.HistorySaveStyle;
+            var historyFilePath = Path.GetTempFileName();
+
+            try
+            {
+                options.HistorySavePath = historyFilePath;
+                options.HistorySaveStyle = HistorySaveStyle.SaveIncrementally;
+
+                string invalidCommand = "Write-Output " + (char)0xD83D;
+                SetHistory(invalidCommand);
+
+                string[] savedLines = File.ReadAllLines(historyFilePath);
+                Assert.Single(savedLines);
+                Assert.Equal("Write-Output " + (char)0xFFFD, savedLines[0]);
+            }
+            finally
+            {
+                options.HistorySavePath = oldHistoryFilePath;
+                options.HistorySaveStyle = oldHistorySaveStyle;
+                File.Delete(historyFilePath);
+            }
+        }
+
+        [SkippableFact]
         public void ParallelHistorySaving()
         {
             TestSetup(KeyMode.Cmd);
