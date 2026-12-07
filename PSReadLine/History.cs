@@ -907,7 +907,7 @@ namespace Microsoft.PowerShell
                     break;
                 }
 
-                if (_history[newHistoryIndex].FromOtherSession)
+                if (!Options.HistoryRecallFromOtherSessions && _history[newHistoryIndex].FromOtherSession)
                 {
                     continue;
                 }
@@ -1007,7 +1007,9 @@ namespace Microsoft.PowerShell
                     break;
                 }
 
-                if (_history[newHistoryIndex].FromOtherSession && _searchHistoryPrefix.Length == 0)
+                if (!Options.HistoryRecallFromOtherSessions
+                    && _history[newHistoryIndex].FromOtherSession
+                    && _searchHistoryPrefix.Length == 0)
                 {
                     continue;
                 }

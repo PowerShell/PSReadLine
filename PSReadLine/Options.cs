@@ -30,6 +30,10 @@ namespace Microsoft.PowerShell
             {
                 Options.HistoryNoDuplicates = options.HistoryNoDuplicates;
             }
+            if (options._historyRecallFromOtherSessions.HasValue)
+            {
+                Options.HistoryRecallFromOtherSessions = options.HistoryRecallFromOtherSessions;
+            }
             if (options._historySearchCursorMovesToEnd.HasValue)
             {
                 Options.HistorySearchCursorMovesToEnd = options.HistorySearchCursorMovesToEnd;
