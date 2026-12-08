@@ -30,6 +30,10 @@ namespace Microsoft.PowerShell
             {
                 Options.HistoryNoDuplicates = options.HistoryNoDuplicates;
             }
+            if (options._historyRecallFromOtherSessions.HasValue)
+            {
+                Options.HistoryRecallFromOtherSessions = options.HistoryRecallFromOtherSessions;
+            }
             if (options._historySearchCursorMovesToEnd.HasValue)
             {
                 Options.HistorySearchCursorMovesToEnd = options.HistorySearchCursorMovesToEnd;
@@ -128,6 +132,18 @@ namespace Microsoft.PowerShell
                 _historyFileMutex?.Dispose();
                 _historyFileMutex = new Mutex(false, GetHistorySaveFileMutexName());
                 _historyFileLastSavedSize = 0;
+                // Load the NEW file now, as startup does. Previously only the path was swapped: the
+                // in-memory list still held the old file's entries and the first incremental sync
+                // (triggered by the next append) set the cursor to end-of-file, so everything already
+                // in the new file was silently skipped. A session that switched -HistorySavePath
+                // never recalled what other sessions had written there before the switch.
+                ClearHistory();
+                ReadHistoryFile();
+                // ClearHistory parks the recall cursor at 0 and file-loaded items do not move it
+                // (only live-typed commands do, in MaybeAddToHistory). Startup relies on ReadLine()
+                // resetting the cursor on entry; a mid-session switch has no such entry, so position
+                // it past the end here or the first Up-arrow walks off index 0 and recalls nothing.
+                _currentHistoryIndex = _history.Count;
             }
             if (options._ansiEscapeTimeout.HasValue)
             {

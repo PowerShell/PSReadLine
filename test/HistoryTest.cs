@@ -88,6 +88,128 @@ namespace Test
             }
         }
 
+        /// <summary>
+        /// Two long-lived sessions share one history file (terminal multiplexer / IDE with a
+        /// per-project history). Session A writes lines. Session B then SWITCHES its
+        /// -HistorySavePath to that file and presses Up. Stock behaviour recalled nothing:
+        /// (1) changing HistorySavePath never read the new file, and (2) lines from a live
+        /// other session are hidden from PreviousHistory. -HistoryRecallFromOtherSessions
+        /// plus reload-on-path-change must make Up recall A's most recent line immediately.
+        /// </summary>
+        [SkippableFact]
+        public void HistoryRecallFromOtherSessions_AfterSavePathSwitch()
+        {
+            TestSetup(KeyMode.Cmd);
+
+            string sharedHistoryFile = Path.GetTempFileName();
+            try
+            {
+                // "Session A" already wrote to the shared file before B switches to it. The first
+                // entry is a MULTI-LINE command in PSReadLine's on-disk form (trailing backtick =
+                // continuation) — exactly what a real workspace file contains after a user pastes
+                // a block — so the reader's continuation handling is exercised too.
+                File.WriteAllLines(sharedHistoryFile, new[] { "from-A-first`", "", "from-A-second" });
+
+                // "Session B": empty in-memory history, then switch path (what a host preamble does).
+                SetHistory();
+                var switchToShared = new SetPSReadLineOption
+                {
+                    HistorySaveStyle = HistorySaveStyle.SaveIncrementally,
+                    HistoryRecallFromOtherSessions = true,
+                };
+                typeof(SetPSReadLineOption)
+                    .GetField("_historySavePath", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(switchToShared, sharedHistoryFile);
+                PSConsoleReadLine.SetOptions(switchToShared);
+
+                // The switch must have LOADED the shared file into memory.
+                var loaded = PSConsoleReadLine.GetHistoryItems();
+                Assert.Equal(2, loaded.Length);
+                // "from-A-first`" + "" is one multi-line command: the trailing backtick marks a
+                // continuation and the continuation line is empty, so it reassembles to "...\n".
+                Assert.Equal("from-A-first\n", loaded[0].CommandLine);
+                Assert.Equal("from-A-second", loaded[1].CommandLine);
+
+                // The one thing a user does: press Up once right after the switch, and get the
+                // most recent line another session wrote. The recall cursor must sit past the
+                // end after the switch: ClearHistory parks it at 0 and file-loaded items never
+                // advance it, so without the explicit reset in SetOptionsInternal the first Up
+                // walked off index 0 and returned nothing.
+                Test("from-A-second", Keys(
+                    _.UpArrow, CheckThat(() => AssertLineIs("from-A-second")),
+                    _.Enter));
+            }
+            finally
+            {
+                PSConsoleReadLine.SetOptions(new SetPSReadLineOption { HistoryRecallFromOtherSessions = false });
+                File.Delete(sharedHistoryFile);
+            }
+        }
+
+        /// <summary>
+        /// Regression: a MULTI-LINE command written by another live session was silently dropped
+        /// when the incremental read observed the file between its continuation line(s) and its
+        /// terminating line. Another session appends each line with a separate WriteLine, so this
+        /// window is real. UpdateHistoryFromFile kept the half-assembled record in a method-local
+        /// StringBuilder and discarded it at the end of the batch; the next batch then started a
+        /// fresh record, so "cmd-a`" vanished. The pending record must survive across incremental
+        /// reads and be completed when the terminator arrives; nothing may be dropped.
+        /// </summary>
+        [SkippableFact]
+        public void HistoryRecallFromOtherSessions_MultiLineRecordSplitAcrossIncrementalReads()
+        {
+            TestSetup(KeyMode.Cmd);
+
+            string sharedHistoryFile = Path.GetTempFileName();
+            try
+            {
+                // Session B: empty history, following the shared file incrementally.
+                SetHistory();
+                var followShared = new SetPSReadLineOption
+                {
+                    HistorySaveStyle = HistorySaveStyle.SaveIncrementally,
+                    HistoryRecallFromOtherSessions = true,
+                };
+                typeof(SetPSReadLineOption)
+                    .GetField("_historySavePath", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(followShared, sharedHistoryFile);
+                PSConsoleReadLine.SetOptions(followShared);
+                Assert.Empty(PSConsoleReadLine.GetHistoryItems());
+
+                // Session A writes the FIRST line of a two-line command. The trailing backtick is
+                // PSReadLine's on-disk continuation marker; the terminating line is not written yet.
+                File.AppendAllText(sharedHistoryFile, "cmd-a`" + Environment.NewLine);
+
+                // Sync 1 (Up triggers MaybeReadHistoryFile). The record is incomplete, so nothing is
+                // recallable yet - and nothing must be lost.
+                Test("", Keys(
+                    _.UpArrow, CheckThat(() => AssertLineIs("")),
+                    _.Escape));
+                Assert.Empty(PSConsoleReadLine.GetHistoryItems());
+
+                // Session A finishes the record (empty continuation line = the second line of the
+                // command is blank) and then runs a second, single-line command.
+                File.AppendAllText(sharedHistoryFile, "" + Environment.NewLine + "cmd-b" + Environment.NewLine);
+
+                // Sync 2. Both commands must now be in history, in order, and the multi-line one
+                // must be whole: "cmd-a" + newline. Before the fix only "cmd-b" survived.
+                Test("cmd-b", Keys(
+                    _.UpArrow, CheckThat(() => AssertLineIs("cmd-b")),
+                    _.Enter));
+
+                var items = PSConsoleReadLine.GetHistoryItems();
+                // Up+Enter above re-added "cmd-b" from this session; skip that trailing duplicate.
+                Assert.True(items.Length >= 2, $"expected at least 2 history items, got {items.Length}");
+                Assert.Equal("cmd-a\n", items[0].CommandLine);
+                Assert.Equal("cmd-b", items[1].CommandLine);
+            }
+            finally
+            {
+                PSConsoleReadLine.SetOptions(new SetPSReadLineOption { HistoryRecallFromOtherSessions = false });
+                File.Delete(sharedHistoryFile);
+            }
+        }
+
         [SkippableFact]
         public void SensitiveHistoryDefaultBehavior_One()
         {

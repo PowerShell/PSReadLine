@@ -203,6 +203,7 @@ namespace Microsoft.PowerShell
             ExtraPromptLineCount = DefaultExtraPromptLineCount;
             AddToHistoryHandler = DefaultAddToHistoryHandler;
             HistoryNoDuplicates = DefaultHistoryNoDuplicates;
+            HistoryRecallFromOtherSessions = DefaultHistoryRecallFromOtherSessions;
             MaximumKillRingCount = DefaultMaximumKillRingCount;
             HistorySearchCursorMovesToEnd = DefaultHistorySearchCursorMovesToEnd;
             ShowToolTips = DefaultShowToolTips;
@@ -339,6 +340,16 @@ namespace Microsoft.PowerShell
         /// </summary>
         public bool HistoryNoDuplicates { get; set; }
         public const bool DefaultHistoryNoDuplicates = true;
+
+        /// <summary>
+        /// When true, PreviousHistory/NextHistory and HistorySearchBackward/Forward (with an
+        /// empty search prefix) also recall command lines that were appended to the shared
+        /// history file by OTHER sessions that are still running. When false (the default),
+        /// such lines are skipped on recall and reachable only by search (Ctrl+R, or a
+        /// non-empty prefix), matching the behaviour introduced in 2.0.0-beta2.
+        /// </summary>
+        public bool HistoryRecallFromOtherSessions { get; set; }
+        public const bool DefaultHistoryRecallFromOtherSessions = false;
 
         public int MaximumHistoryCount { get; set; }
         public int MaximumKillRingCount { get; set; }
@@ -662,6 +673,14 @@ namespace Microsoft.PowerShell
             set => _historyNoDuplicates = value;
         }
         internal SwitchParameter? _historyNoDuplicates;
+
+        [Parameter]
+        public SwitchParameter HistoryRecallFromOtherSessions
+        {
+            get => _historyRecallFromOtherSessions.GetValueOrDefault();
+            set => _historyRecallFromOtherSessions = value;
+        }
+        internal SwitchParameter? _historyRecallFromOtherSessions;
 
         [Parameter]
         [@AllowNull]

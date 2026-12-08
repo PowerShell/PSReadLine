@@ -106,6 +106,8 @@ namespace Microsoft.PowerShell
 
         private Mutex _historyFileMutex;
         private long _historyFileLastSavedSize;
+        // Backtick-continued record whose terminating line has not been read yet (see UpdateHistoryFromFile).
+        private readonly StringBuilder _pendingMultiLineHistoryRecord = new StringBuilder();
 
         private const string _forwardISearchPrompt = "fwd-i-search: ";
         private const string _backwardISearchPrompt = "bck-i-search: ";
@@ -457,10 +459,15 @@ namespace Microsoft.PowerShell
             {
                 WithHistoryFileMutexDo(1000, () =>
                 {
+                    // Full (re)load: any record left half-assembled by a previous incremental read
+                    // belongs to a different file position and must not be glued onto this file's
+                    // first line. Cleared again after the load so nothing pending leaks forward.
+                    _pendingMultiLineHistoryRecord.Clear();
                     var historyLines = ReadHistoryLinesImpl(Options.HistorySavePath, Options.MaximumHistoryCount);
                     UpdateHistoryFromFile(historyLines, fromDifferentSession: false, fromInitialRead: true);
                     var fileInfo = new FileInfo(Options.HistorySavePath);
                     _historyFileLastSavedSize = fileInfo.Length;
+                    _pendingMultiLineHistoryRecord.Clear();
                 });
             }
 
@@ -516,7 +523,11 @@ namespace Microsoft.PowerShell
 
         void UpdateHistoryFromFile(IEnumerable<string> historyLines, bool fromDifferentSession, bool fromInitialRead)
         {
-            var sb = new StringBuilder();
+            // A multi-line command is stored as continuation lines ending in '`' followed by one
+            // terminating line. Another session writes those lines one WriteLine at a time, so an
+            // incremental read may end between them. The partially assembled record must survive
+            // until the next call delivers the terminator; a method-local builder silently lost it.
+            var sb = _pendingMultiLineHistoryRecord;
             foreach (var line in historyLines)
             {
                 if (line.EndsWith("`", StringComparison.Ordinal))
@@ -907,7 +918,7 @@ namespace Microsoft.PowerShell
                     break;
                 }
 
-                if (_history[newHistoryIndex].FromOtherSession)
+                if (!Options.HistoryRecallFromOtherSessions && _history[newHistoryIndex].FromOtherSession)
                 {
                     continue;
                 }
@@ -1007,7 +1018,9 @@ namespace Microsoft.PowerShell
                     break;
                 }
 
-                if (_history[newHistoryIndex].FromOtherSession && _searchHistoryPrefix.Length == 0)
+                if (!Options.HistoryRecallFromOtherSessions
+                    && _history[newHistoryIndex].FromOtherSession
+                    && _searchHistoryPrefix.Length == 0)
                 {
                     continue;
                 }
