@@ -146,6 +146,70 @@ namespace Test
             }
         }
 
+        /// <summary>
+        /// Regression: a MULTI-LINE command written by another live session was silently dropped
+        /// when the incremental read observed the file between its continuation line(s) and its
+        /// terminating line. Another session appends each line with a separate WriteLine, so this
+        /// window is real. UpdateHistoryFromFile kept the half-assembled record in a method-local
+        /// StringBuilder and discarded it at the end of the batch; the next batch then started a
+        /// fresh record, so "cmd-a`" vanished. The pending record must survive across incremental
+        /// reads and be completed when the terminator arrives; nothing may be dropped.
+        /// </summary>
+        [SkippableFact]
+        public void HistoryRecallFromOtherSessions_MultiLineRecordSplitAcrossIncrementalReads()
+        {
+            TestSetup(KeyMode.Cmd);
+
+            string sharedHistoryFile = Path.GetTempFileName();
+            try
+            {
+                // Session B: empty history, following the shared file incrementally.
+                SetHistory();
+                var followShared = new SetPSReadLineOption
+                {
+                    HistorySaveStyle = HistorySaveStyle.SaveIncrementally,
+                    HistoryRecallFromOtherSessions = true,
+                };
+                typeof(SetPSReadLineOption)
+                    .GetField("_historySavePath", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(followShared, sharedHistoryFile);
+                PSConsoleReadLine.SetOptions(followShared);
+                Assert.Empty(PSConsoleReadLine.GetHistoryItems());
+
+                // Session A writes the FIRST line of a two-line command. The trailing backtick is
+                // PSReadLine's on-disk continuation marker; the terminating line is not written yet.
+                File.AppendAllText(sharedHistoryFile, "cmd-a`" + Environment.NewLine);
+
+                // Sync 1 (Up triggers MaybeReadHistoryFile). The record is incomplete, so nothing is
+                // recallable yet - and nothing must be lost.
+                Test("", Keys(
+                    _.UpArrow, CheckThat(() => AssertLineIs("")),
+                    _.Escape));
+                Assert.Empty(PSConsoleReadLine.GetHistoryItems());
+
+                // Session A finishes the record (empty continuation line = the second line of the
+                // command is blank) and then runs a second, single-line command.
+                File.AppendAllText(sharedHistoryFile, "" + Environment.NewLine + "cmd-b" + Environment.NewLine);
+
+                // Sync 2. Both commands must now be in history, in order, and the multi-line one
+                // must be whole: "cmd-a" + newline. Before the fix only "cmd-b" survived.
+                Test("cmd-b", Keys(
+                    _.UpArrow, CheckThat(() => AssertLineIs("cmd-b")),
+                    _.Enter));
+
+                var items = PSConsoleReadLine.GetHistoryItems();
+                // Up+Enter above re-added "cmd-b" from this session; skip that trailing duplicate.
+                Assert.True(items.Length >= 2, $"expected at least 2 history items, got {items.Length}");
+                Assert.Equal("cmd-a\n", items[0].CommandLine);
+                Assert.Equal("cmd-b", items[1].CommandLine);
+            }
+            finally
+            {
+                PSConsoleReadLine.SetOptions(new SetPSReadLineOption { HistoryRecallFromOtherSessions = false });
+                File.Delete(sharedHistoryFile);
+            }
+        }
+
         [SkippableFact]
         public void SensitiveHistoryDefaultBehavior_One()
         {
