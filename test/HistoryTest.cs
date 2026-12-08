@@ -88,6 +88,64 @@ namespace Test
             }
         }
 
+        /// <summary>
+        /// Two long-lived sessions share one history file (terminal multiplexer / IDE with a
+        /// per-project history). Session A writes lines. Session B then SWITCHES its
+        /// -HistorySavePath to that file and presses Up. Stock behaviour recalled nothing:
+        /// (1) changing HistorySavePath never read the new file, and (2) lines from a live
+        /// other session are hidden from PreviousHistory. -HistoryRecallFromOtherSessions
+        /// plus reload-on-path-change must make Up recall A's most recent line immediately.
+        /// </summary>
+        [SkippableFact]
+        public void HistoryRecallFromOtherSessions_AfterSavePathSwitch()
+        {
+            TestSetup(KeyMode.Cmd);
+
+            string sharedHistoryFile = Path.GetTempFileName();
+            try
+            {
+                // "Session A" already wrote to the shared file before B switches to it. The first
+                // entry is a MULTI-LINE command in PSReadLine's on-disk form (trailing backtick =
+                // continuation) — exactly what a real workspace file contains after a user pastes
+                // a block — so the reader's continuation handling is exercised too.
+                File.WriteAllLines(sharedHistoryFile, new[] { "from-A-first`", "", "from-A-second" });
+
+                // "Session B": empty in-memory history, then switch path (what a host preamble does).
+                SetHistory();
+                var switchToShared = new SetPSReadLineOption
+                {
+                    HistorySaveStyle = HistorySaveStyle.SaveIncrementally,
+                    HistoryRecallFromOtherSessions = true,
+                };
+                typeof(SetPSReadLineOption)
+                    .GetField("_historySavePath", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(switchToShared, sharedHistoryFile);
+                PSConsoleReadLine.SetOptions(switchToShared);
+
+                // The switch must have LOADED the shared file into memory.
+                var loaded = PSConsoleReadLine.GetHistoryItems();
+                Assert.Equal(2, loaded.Length);
+                // "from-A-first`" + "" is one multi-line command: the trailing backtick marks a
+                // continuation and the continuation line is empty, so it reassembles to "...\n".
+                Assert.Equal("from-A-first\n", loaded[0].CommandLine);
+                Assert.Equal("from-A-second", loaded[1].CommandLine);
+
+                // The one thing a user does: press Up once right after the switch, and get the
+                // most recent line another session wrote. The recall cursor must sit past the
+                // end after the switch: ClearHistory parks it at 0 and file-loaded items never
+                // advance it, so without the explicit reset in SetOptionsInternal the first Up
+                // walked off index 0 and returned nothing.
+                Test("from-A-second", Keys(
+                    _.UpArrow, CheckThat(() => AssertLineIs("from-A-second")),
+                    _.Enter));
+            }
+            finally
+            {
+                PSConsoleReadLine.SetOptions(new SetPSReadLineOption { HistoryRecallFromOtherSessions = false });
+                File.Delete(sharedHistoryFile);
+            }
+        }
+
         [SkippableFact]
         public void SensitiveHistoryDefaultBehavior_One()
         {

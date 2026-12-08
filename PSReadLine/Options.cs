@@ -139,6 +139,11 @@ namespace Microsoft.PowerShell
                 // never recalled what other sessions had written there before the switch.
                 ClearHistory();
                 ReadHistoryFile();
+                // ClearHistory parks the recall cursor at 0 and file-loaded items do not move it
+                // (only live-typed commands do, in MaybeAddToHistory). Startup relies on ReadLine()
+                // resetting the cursor on entry; a mid-session switch has no such entry, so position
+                // it past the end here or the first Up-arrow walks off index 0 and recalls nothing.
+                _currentHistoryIndex = _history.Count;
             }
             if (options._ansiEscapeTimeout.HasValue)
             {
