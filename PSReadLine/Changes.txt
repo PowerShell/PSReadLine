@@ -1,3 +1,9 @@
+### [Unreleased]
+
+- Add the `-HistoryRecallFromOtherSessions` option (default off) so Up-arrow can recall lines appended to a shared history file by other live sessions, as PSReadLine 1.x did
+- Fix `Set-PSReadLineOption -HistorySavePath` not loading the history already in the new file
+- Fix a multi-line history entry from another session being dropped when the incremental file read landed between its continuation and terminating lines
+
 ### [2.4.5] - 2025-10-22
 
 - Replace `DOTNET_SKIP_FIRST_TIME_EXPERIENCE` with `DOTNET_NOLOGO` (#4916) (Thanks @xtqqczze!)
