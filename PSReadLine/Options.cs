@@ -132,6 +132,13 @@ namespace Microsoft.PowerShell
                 _historyFileMutex?.Dispose();
                 _historyFileMutex = new Mutex(false, GetHistorySaveFileMutexName());
                 _historyFileLastSavedSize = 0;
+                // Load the NEW file now, as startup does. Previously only the path was swapped: the
+                // in-memory list still held the old file's entries and the first incremental sync
+                // (triggered by the next append) set the cursor to end-of-file, so everything already
+                // in the new file was silently skipped. A session that switched -HistorySavePath
+                // never recalled what other sessions had written there before the switch.
+                ClearHistory();
+                ReadHistoryFile();
             }
             if (options._ansiEscapeTimeout.HasValue)
             {
