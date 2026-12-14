@@ -1006,8 +1006,7 @@ namespace Microsoft.PowerShell
                     cellCount = LengthOfLeadingPart;
                     for (; start <= end; start++)
                     {
-                        char ch = tooltip[start];
-                        int charInCells = LengthInBufferCells(ch);
+                        int charInCells = LengthInBufferCells(tooltip, start, end + 1, out int charCount);
 
                         cellCount += charInCells;
                         if (cellCount > windowWidth)
@@ -1024,7 +1023,8 @@ namespace Microsoft.PowerShell
                             cellCount = charInCells;
                         }
 
-                        buff.Append(ch);
+                        buff.Append(tooltip, start, charCount);
+                        start += charCount - 1;
                     }
                 }
                 while (linesLeft >= 0 && newlineIndex >= 0);

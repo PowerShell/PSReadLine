@@ -74,7 +74,9 @@ namespace Microsoft.PowerShell
                     continue;
                 }
 
-                int size = PSConsoleReadLine.LengthInBufferCells(c);
+                int size = PSConsoleReadLine.LengthInBufferCells(Line, i, Line.Length, out int charCount);
+                i += charCount - 1;
+
                 if (x == 0 && lenLastPhysicalLine > 0)
                 {
                     y++;
@@ -1385,7 +1387,8 @@ namespace Microsoft.PowerShell
                 }
                 else
                 {
-                    int size = LengthInBufferCells(c);
+                    int size = LengthInBufferCells(buffer, i, offset, out int charCount);
+                    i += charCount - 1;
                     x += size;
                     // Wrap?  No prompt when wrapping
                     if (x >= bufferWidth)
@@ -1406,7 +1409,7 @@ namespace Microsoft.PowerShell
             // If next character actually exists, and isn't newline, check if wider than the space left on the current line.
             if (buffer.Length > offset && buffer[offset] != '\n')
             {
-                int size = LengthInBufferCells(buffer[offset]);
+                int size = LengthInBufferCells(buffer, offset, buffer.Length, out _);
                 if (x + size > bufferWidth)
                 {
                     // Character was wider than remaining space, so character, and cursor, appear on next line.
@@ -1451,7 +1454,8 @@ namespace Microsoft.PowerShell
                 }
                 else
                 {
-                    int size = LengthInBufferCells(c);
+                    int size = LengthInBufferCells(_buffer, offset, _buffer.Length, out int charCount);
+                    offset += charCount - 1;
                     x += size;
                     // Wrap?  No prompt when wrapping
                     if (x >= bufferWidth)
@@ -1566,7 +1570,8 @@ namespace Microsoft.PowerShell
                 }
 
                 visibleCharIndex++;
-                size = LengthInBufferCells(c);
+                size = LengthInBufferCells(line, i, line.Length, out int charCount);
+                i += charCount - 1;
 
                 if (visibleCharIndex == offset.VisibleCharIndex)
                 {
@@ -1725,7 +1730,8 @@ namespace Microsoft.PowerShell
                     continue;
                 }
 
-                int size = LengthInBufferCells(c);
+                int size = LengthInBufferCells(line, i, line.Length, out int charCount);
+                i += charCount - 1;
                 x += size;
 
                 if (x == bufferWidth)

@@ -21,6 +21,7 @@
       <PrivateAssets>All</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.PowerShell.Pager" Version="1.0.0" />
+    <PackageReference Include="Wcwidth" Version="4.0.1" />
   </ItemGroup>
 
   <ItemGroup>

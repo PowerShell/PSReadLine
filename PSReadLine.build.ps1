@@ -109,6 +109,7 @@ task LayoutModule BuildMainModule, {
     $binPath = "PSReadLine/bin/$Configuration/$targetFramework/publish"
     Copy-Item $binPath/Microsoft.PowerShell.PSReadLine.dll $targetDir
     Copy-Item $binPath/Microsoft.PowerShell.Pager.dll $targetDir
+    Copy-Item $binPath/Wcwidth.dll $targetDir
 
     if ($Configuration -eq 'Debug') {
         Copy-Item $binPath/*.pdb $targetDir
