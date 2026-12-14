@@ -4,6 +4,7 @@ Copyright (c) Microsoft Corporation.  All rights reserved.
 
 using System;
 using System.Text;
+using Wcwidth;
 
 namespace Microsoft.PowerShell
 {
@@ -66,7 +67,8 @@ namespace Microsoft.PowerShell
 
                     continue;
                 }
-                sum += LengthInBufferCells(c);
+                sum += LengthInBufferCells(str, i, end, out int charCount);
+                i += charCount - 1;
             }
             return sum;
         }
@@ -86,9 +88,75 @@ namespace Microsoft.PowerShell
 
                     continue;
                 }
-                sum += LengthInBufferCells(c);
+                sum += LengthInBufferCells(sb, i, end, out int charCount);
+                i += charCount - 1;
             }
             return sum;
+        }
+
+        private const char EmojiVariationSelector = '\uFE0F';
+
+        /// <summary>
+        /// Get the number of buffer cells taken by the character that starts at <paramref name="index"/>.
+        /// A surrogate pair is one character and is measured as a whole.
+        /// </summary>
+        /// <param name="str">The text.</param>
+        /// <param name="index">The index where the character starts.</param>
+        /// <param name="end">The exclusive end of the text to look at.</param>
+        /// <param name="charCount">The number of UTF-16 code units that were measured.</param>
+        internal static int LengthInBufferCells(string str, int index, int end, out int charCount)
+        {
+            char c = str[index];
+            int cells;
+
+            if (char.IsHighSurrogate(c) && index + 1 < end && char.IsLowSurrogate(str[index + 1]))
+            {
+                charCount = 2;
+                cells = LengthInBufferCells(char.ConvertToUtf32(c, str[index + 1]));
+            }
+            else
+            {
+                charCount = 1;
+                cells = LengthInBufferCells(c);
+            }
+
+            if (cells == 2 && c >= 256 && index + charCount < end && str[index + charCount] == EmojiVariationSelector)
+            {
+                // The variation selector-16 requests the emoji presentation for the character it follows,
+                // which makes no difference to a character that is already wide. So, they are measured
+                // together and the selector takes no extra cell.
+                charCount++;
+            }
+
+            return cells;
+        }
+
+        /// <inheritdoc cref="LengthInBufferCells(string, int, int, out int)"/>
+        internal static int LengthInBufferCells(StringBuilder sb, int index, int end, out int charCount)
+        {
+            char c = sb[index];
+            int cells;
+
+            if (char.IsHighSurrogate(c) && index + 1 < end && char.IsLowSurrogate(sb[index + 1]))
+            {
+                charCount = 2;
+                cells = LengthInBufferCells(char.ConvertToUtf32(c, sb[index + 1]));
+            }
+            else
+            {
+                charCount = 1;
+                cells = LengthInBufferCells(c);
+            }
+
+            if (cells == 2 && c >= 256 && index + charCount < end && sb[index + charCount] == EmojiVariationSelector)
+            {
+                // The variation selector-16 requests the emoji presentation for the character it follows,
+                // which makes no difference to a character that is already wide. So, they are measured
+                // together and the selector takes no extra cell.
+                charCount++;
+            }
+
+            return cells;
         }
 
         internal static int LengthInBufferCells(char c)
@@ -99,25 +167,44 @@ namespace Microsoft.PowerShell
                 return Char.IsControl(c) ? 2 : 1;
             }
 
-            // The following is based on http://www.cl.cam.ac.uk/~mgk25/c/wcwidth.c
-            // which is derived from http://www.unicode.org/Public/UCD/latest/ucd/EastAsianWidth.txt
+            if (char.IsSurrogate(c))
+            {
+                // A surrogate that is not part of a surrogate pair is rendered as the replacement character.
+                return 1;
+            }
 
-            bool isWide = c >= 0x1100 &&
-                (c <= 0x115f || /* Hangul Jamo init. consonants */
-                    c == 0x2329 || c == 0x232a ||
-                    (c >= 0x2e80 && c <= 0xa4cf &&
-                    c != 0x303f) || /* CJK ... Yi */
-                    (c >= 0xac00 && c <= 0xd7a3) || /* Hangul Syllables */
-                    (c >= 0xf900 && c <= 0xfaff) || /* CJK Compatibility Ideographs */
-                    (c >= 0xfe10 && c <= 0xfe19) || /* Vertical forms */
-                    (c >= 0xfe30 && c <= 0xfe6f) || /* CJK Compatibility Forms */
-                    (c >= 0xff00 && c <= 0xff60) || /* Fullwidth Forms */
-                    (c >= 0xffe0 && c <= 0xffe6));
-                    // We can ignore these ranges because .Net strings use surrogate pairs
-                    // for this range and we do not handle surrogate pairs.
-                    // (c >= 0x20000 && c <= 0x2fffd) ||
-                    // (c >= 0x30000 && c <= 0x3fffd)
-            return 1 + (isWide ? 1 : 0);
+            return LengthInBufferCells((int)c);
+        }
+
+        private static int LengthInBufferCells(int codePoint)
+        {
+            // 'Wcwidth' derives the width from the East Asian Width property of the Unicode Character Database:
+            // 2 for the wide and fullwidth characters, which include the emoji that are presented as emoji by default.
+            int width = UnicodeCalculator.GetWidth(codePoint);
+            if (width == 2)
+            {
+                return 2;
+            }
+
+            if (width == 0 && IsWideCombiningMark(codePoint))
+            {
+                return 2;
+            }
+
+            // We don't combine characters yet, so a zero-width character such as a combining mark, a variation
+            // selector or a zero-width joiner still takes 1 cell, which is how conhost lays out such characters.
+            return 1;
+        }
+
+        /// <summary>
+        /// Check for the few combining marks of the CJK scripts that are East Asian Wide.
+        /// 'Wcwidth' reports them as zero-width, but a console that doesn't combine characters renders them in 2 cells.
+        /// </summary>
+        private static bool IsWideCombiningMark(int codePoint)
+        {
+            // U+302A..U+302F: ideographic and Hangul tone marks.
+            // U+3099..U+309A: combining Katakana-Hiragana voiced and semi-voiced sound marks.
+            return codePoint is (>= 0x302A and <= 0x302F) or 0x3099 or 0x309A;
         }
 
         private static string SubstringByCells(string text, int countOfCells)
@@ -141,16 +228,16 @@ namespace Microsoft.PowerShell
             int cellLength = 0;
             int charLength = 0;
 
-            for (int i = start; i < text.Length; i++)
+            for (int i = start; i < text.Length; i = start + charLength)
             {
-                cellLength += LengthInBufferCells(text[i]);
+                cellLength += LengthInBufferCells(text, i, text.Length, out int charCount);
 
                 if (cellLength > countOfCells)
                 {
                     return charLength;
                 }
 
-                charLength++;
+                charLength += charCount;
 
                 if (cellLength == countOfCells)
                 {
@@ -173,14 +260,17 @@ namespace Microsoft.PowerShell
 
             for (int i = start; i >= 0; i--)
             {
-                cellLength += LengthInBufferCells(text[i]);
+                // Step back to the start of a surrogate pair, so that it's measured as a whole.
+                int charStart = i > 0 && char.IsLowSurrogate(text[i]) && char.IsHighSurrogate(text[i - 1]) ? i - 1 : i;
+                cellLength += LengthInBufferCells(text, charStart, i + 1, out int charCount);
 
                 if (cellLength > countOfCells)
                 {
                     return charLength;
                 }
 
-                charLength++;
+                charLength += charCount;
+                i = charStart;
 
                 if (cellLength == countOfCells)
                 {
