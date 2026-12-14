@@ -188,9 +188,10 @@ namespace Microsoft.PowerShell
             {
                 int qty = arg as int? ?? 1;
                 if (qty < 1) return; // Ignore useless counts
-                qty = Math.Min(qty, _singleton._current);
 
-                int startDeleteIndex = _singleton._current - qty;
+                // A character from the user's perspective can consist of more than one 'char'.
+                int startDeleteIndex = _singleton.OffsetByTextElements(_singleton._current, -qty);
+                qty = _singleton._current - startDeleteIndex;
 
                 _singleton.RemoveTextToViRegister(startDeleteIndex, qty, BackwardDeleteChar, arg, !InViEditMode());
                 _singleton._current = startDeleteIndex;
@@ -211,9 +212,10 @@ namespace Microsoft.PowerShell
             {
                 if (_current < _buffer.Length)
                 {
-                    qty = Math.Min(qty, _singleton._buffer.Length - _singleton._current);
+                    // A character from the user's perspective can consist of more than one 'char'.
+                    int charCount = OffsetByTextElements(_current, qty) - _current;
 
-                    RemoveTextToViRegister(_current, qty, DeleteChar, qty, !InViEditMode());
+                    RemoveTextToViRegister(_current, charCount, DeleteChar, qty, !InViEditMode());
                     if (_current >= _buffer.Length)
                     {
                         _current = Math.Max(0, _buffer.Length + ViEndOfLineFactor);
