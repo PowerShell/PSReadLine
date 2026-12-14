@@ -60,7 +60,7 @@ namespace Microsoft.PowerShell
                 }
                 else
                 {
-                    SetCursorPosition(_singleton._current + numericArg);
+                    SetCursorPosition(_singleton.OffsetByTextElements(_singleton._current, numericArg));
                 }
             }
         }
@@ -73,8 +73,29 @@ namespace Microsoft.PowerShell
         {
             if (TryGetArgAsInt(arg, out var numericArg, 1))
             {
-                SetCursorPosition(_singleton._current - numericArg);
+                SetCursorPosition(_singleton.OffsetByTextElements(_singleton._current, -numericArg));
             }
+        }
+
+        /// <summary>
+        /// Get the position that is the given number of text elements away from the specified position,
+        /// forward if the count is positive and backward if it's negative. A text element is what the
+        /// user perceives as a character, which can consist of more than one 'char', such as a surrogate
+        /// pair, a base character with its combining marks, or an emoji sequence.
+        /// </summary>
+        private int OffsetByTextElements(int position, int count)
+        {
+            for (; count > 0 && position < _buffer.Length; count--)
+            {
+                position = _buffer.NextTextElement(position);
+            }
+
+            for (; count < 0 && position > 0; count++)
+            {
+                position = _buffer.PreviousTextElement(position);
+            }
+
+            return position;
         }
 
         /// <summary>
