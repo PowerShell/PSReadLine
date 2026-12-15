@@ -186,3 +186,8 @@ For any security issues, please see our [Security Policy](.github/SECURITY.md).
 
 [Contribution Guide]: https://github.com/PowerShell/PSReadLine/blob/master/.github/CONTRIBUTING.md
 [2-Clause BSD License]: https://github.com/PowerShell/PSReadLine/blob/master/License.txt
+
+## See also
+
+Module vendors protecting interactive scripts: [PowerShell Pro Obfuscator](https://www.pelock.com/products/powershell-pro-obfuscator).
+
