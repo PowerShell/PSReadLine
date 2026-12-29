@@ -8,6 +8,25 @@ namespace Test
     {
         private const ConsoleModifiers NoModifiers = 0;
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void JapaneseNonConvertKeyDoesNotInsertAtSign(bool alt)
+        {
+            var key = new ConsoleKeyInfo('\0', (ConsoleKey)0x1D, shift: false, alt: alt, control: false);
+            var normalized = PSKeyInfo.FromConsoleKeyInfo(key);
+
+            Assert.Equal('\0', normalized.AsConsoleKeyInfo().KeyChar);
+        }
+
+        [Fact]
+        public void LiteralAtSignRemainsPrintable()
+        {
+            var key = new ConsoleKeyInfo('@', ConsoleKey.D2, shift: true, alt: false, control: false);
+
+            Assert.Equal('@', PSKeyInfo.FromConsoleKeyInfo(key).AsConsoleKeyInfo().KeyChar);
+        }
+
         [Fact]
         public void KeyInfoConverterSimpleCharLiteral()
         {
