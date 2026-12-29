@@ -188,6 +188,11 @@ namespace Microsoft.PowerShell
             var consoleKey = key.Key;
             switch (consoleKey)
             {
+                // Japanese keyboards can send Muhenkan without a character. Keep it
+                // non-printing instead of letting the NUL fallback turn it into '@'.
+                case (ConsoleKey)0x1D when key.KeyChar == '\0': // VK_NONCONVERT
+                    return "\0";
+
                 // Keys we definitely bind or might bind.
                 case ConsoleKey.PageUp: case ConsoleKey.PageDown:
                 case ConsoleKey.LeftArrow: case ConsoleKey.UpArrow: case ConsoleKey.RightArrow: case ConsoleKey.DownArrow:
