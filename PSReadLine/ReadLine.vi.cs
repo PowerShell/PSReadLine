@@ -163,9 +163,11 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void SearchChar(ConsoleKeyInfo? key = null, object arg = null)
         {
-            char keyChar = ReadKey().KeyChar;
-            ViCharacterSearcher.Set(keyChar, isBackward: false, isBackoff: false);
-            ViCharacterSearcher.Search(keyChar, arg, backoff: false);
+            if (TryReadCharacter(out var keyChar))
+            {
+                ViCharacterSearcher.Set(keyChar, isBackward: false, isBackoff: false);
+                ViCharacterSearcher.Search(keyChar, arg, backoff: false);
+            }
         }
 
         /// <summary>
@@ -174,9 +176,11 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void SearchCharBackward(ConsoleKeyInfo? key = null, object arg = null)
         {
-            char keyChar = ReadKey().KeyChar;
-            ViCharacterSearcher.Set(keyChar, isBackward: true, isBackoff: false);
-            ViCharacterSearcher.SearchBackward(keyChar, arg, backoff: false);
+            if (TryReadCharacter(out var keyChar))
+            {
+                ViCharacterSearcher.Set(keyChar, isBackward: true, isBackoff: false);
+                ViCharacterSearcher.SearchBackward(keyChar, arg, backoff: false);
+            }
         }
 
         /// <summary>
@@ -185,9 +189,11 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void SearchCharWithBackoff(ConsoleKeyInfo? key = null, object arg = null)
         {
-            char keyChar = ReadKey().KeyChar;
-            ViCharacterSearcher.Set(keyChar, isBackward: false, isBackoff: true);
-            ViCharacterSearcher.Search(keyChar, arg, backoff: true);
+            if (TryReadCharacter(out var keyChar))
+            {
+                ViCharacterSearcher.Set(keyChar, isBackward: false, isBackoff: true);
+                ViCharacterSearcher.Search(keyChar, arg, backoff: true);
+            }
         }
 
         /// <summary>
@@ -196,9 +202,11 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void SearchCharBackwardWithBackoff(ConsoleKeyInfo? key = null, object arg = null)
         {
-            char keyChar = ReadKey().KeyChar;
-            ViCharacterSearcher.Set(keyChar, isBackward: true, isBackoff: true);
-            ViCharacterSearcher.SearchBackward(keyChar, arg, backoff: true);
+            if (TryReadCharacter(out var keyChar))
+            {
+                ViCharacterSearcher.Set(keyChar, isBackward: true, isBackoff: true);
+                ViCharacterSearcher.SearchBackward(keyChar, arg, backoff: true);
+            }
         }
 
         /// <summary>
@@ -362,8 +370,10 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void ViDeleteToChar(ConsoleKeyInfo? key = null, object arg = null)
         {
-            var keyChar = ReadKey().KeyChar;
-            ViDeleteToChar(keyChar, key, arg);
+            if (TryReadCharacter(out var keyChar))
+            {
+                ViDeleteToChar(keyChar, key, arg);
+            }
         }
 
         /// <summary>
@@ -380,8 +390,10 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void ViDeleteToCharBackward(ConsoleKeyInfo? key = null, object arg = null)
         {
-            var keyChar = ReadKey().KeyChar;
-            ViDeleteToCharBack(keyChar, key, arg);
+            if (TryReadCharacter(out var keyChar))
+            {
+                ViDeleteToCharBack(keyChar, key, arg);
+            }
         }
 
         /// <summary>
@@ -397,8 +409,10 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void ViDeleteToBeforeChar(ConsoleKeyInfo? key = null, object arg = null)
         {
-            var keyChar = ReadKey().KeyChar;
-            ViDeleteToBeforeChar(keyChar, key, arg);
+            if (TryReadCharacter(out var keyChar))
+            {
+                ViDeleteToBeforeChar(keyChar, key, arg);
+            }
         }
 
         /// <summary>
@@ -415,8 +429,10 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void ViDeleteToBeforeCharBackward(ConsoleKeyInfo? key = null, object arg = null)
         {
-            var keyChar = ReadKey().KeyChar;
-            ViDeleteToBeforeCharBack(keyChar, key, arg);
+            if (TryReadCharacter(out var keyChar))
+            {
+                ViDeleteToBeforeCharBack(keyChar, key, arg);
+            }
         }
 
         private static void ViDeleteToBeforeCharBack(char keyChar, ConsoleKeyInfo? key = null, object arg = null)
@@ -1002,9 +1018,8 @@ namespace Microsoft.PowerShell
             var argBuffer = _statusBuffer;
             Render(); // Render prompt
 
-            while (true)
+            while (TryReadKey(out var nextKey))
             {
-                var nextKey = ReadKey();
                 if (nextKey == Keys.Enter || nextKey == Keys.Tab)
                 {
                     _searchHistoryPrefix = argBuffer.ToString();
@@ -1133,7 +1148,7 @@ namespace Microsoft.PowerShell
                     secondKey = ReadKey();
                 }
                 int numericArg = int.Parse(argBuffer.ToString());
-                if (secondKeyDispatchTable.TryGetValue(secondKey, out handler))
+                if (secondKey.PasteText != null || secondKeyDispatchTable.TryGetValue(secondKey, out handler))
                 {
                     _singleton.ProcessOneKey(secondKey, secondKeyDispatchTable, ignoreIfNoAction: true, arg: numericArg);
                 }

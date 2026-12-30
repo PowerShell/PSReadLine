@@ -53,6 +53,7 @@ namespace Microsoft.PowerShell
         private IPSConsoleReadLineMockableMethods _mockableMethods;
         private IConsole _console;
         private ICharMap _charMap;
+        private BracketedPaste _bracketedPaste;
         private Encoding _initialOutputEncoding;
         private bool _skipOutputEncodingChange;
         private EngineIntrinsics _engineIntrinsics;
@@ -96,57 +97,88 @@ namespace Microsoft.PowerShell
             _readkeyStopwatch.Restart();
             while (_console.KeyAvailable)
             {
-                // _charMap is only guaranteed to accumulate input while KeyAvailable
-                // returns false. Make sure to check KeyAvailable after every ProcessKey call,
-                // and clear it in a loop in case the input was something like ^[[1 which can
-                // be 3, 2, or part of 1 key depending on timing.
-                _charMap.ProcessKey(_console.ReadKey());
-                while (_charMap.KeyAvailable)
-                {
-                    var key = PSKeyInfo.FromConsoleKeyInfo(_charMap.ReadKey());
-                    _lastNKeys.Enqueue(key);
-                    _queuedKeys.Enqueue(key);
-                }
+                ProcessInput(_console.ReadKey());
                 if (_readkeyStopwatch.ElapsedMilliseconds > 2)
                 {
-                    // Don't spend too long in this loop if there are lots of queued keys
+                    // Don't spend too long in this loop if there are lots of queued keys.
                     break;
                 }
             }
 
-            if (_queuedKeys.Count == 0)
+            // After a blocking read, return as soon as we have one complete key.
+            while (_queuedKeys.Count == 0)
             {
-                while (!_charMap.KeyAvailable)
+                if (_charMap.KeyAvailable)
                 {
-                    // Don't want to block when there is an escape sequence being read.
-                    if (_charMap.InEscapeSequence)
+                    DrainCharMap();
+                }
+                else if ((_charMap.InEscapeSequence || _bracketedPaste?.WaitingForInput == true)
+                    && !_console.KeyAvailable)
+                {
+                    // A lone Escape can expire without any more input.
+                    if (_bracketedPaste?.CheckTimeout(Options.AnsiEscapeTimeout) == true
+                        && _charMap is WindowsAnsiCharMap ansi)
                     {
-                        if (_console.KeyAvailable)
-                        {
-                            _charMap.ProcessKey(_console.ReadKey());
-                        }
-                        else
-                        {
-                            // We don't want to sleep for the whole escape timeout
-                            // or the user will have a laggy console, but there's
-                            // nothing to block on at this point either, so do a
-                            // small sleep to yield the CPU while we're waiting
-                            // to decide what the input was. This will only run
-                            // if there are no keys waiting to be read.
-                            Thread.Sleep(5);
-                        }
+                        ansi.FlushEscapeSequence();
                     }
-                    else
+
+                    if (_queuedKeys.Count == 0 && !_charMap.KeyAvailable)
                     {
-                        _charMap.ProcessKey(_console.ReadKey());
+                        Thread.Sleep(5);
                     }
                 }
-                while (_charMap.KeyAvailable)
+                else
                 {
-                    var key = PSKeyInfo.FromConsoleKeyInfo(_charMap.ReadKey());
-                    _lastNKeys.Enqueue(key);
-                    _queuedKeys.Enqueue(key);
+                    ProcessInput(_console.ReadKey());
                 }
+            }
+        }
+
+        private void ProcessInput(ConsoleKeyInfo input)
+        {
+            if (_bracketedPaste == null)
+            {
+                MapKey(input);
+            }
+            else if (_cancelReadCancellationToken.IsCancellationRequested)
+            {
+                // The host sent a dummy key to unblock ReadKey, even if a paste is incomplete.
+                _bracketedPaste.Reset();
+                _queuedKeys.Enqueue(PSKeyInfo.FromConsoleKeyInfo(input));
+            }
+            else
+            {
+                _bracketedPaste.ProcessKey(input, Options.AnsiEscapeTimeout);
+            }
+        }
+
+        private void MapKey(ConsoleKeyInfo input)
+        {
+            // A failed paste prefix can return several keys at once.
+            _charMap.ProcessKey(input);
+            DrainCharMap();
+        }
+
+        private void QueuePaste(string text)
+        {
+            // A pending Escape belongs to the preceding keystrokes, even
+            // if the complete paste arrived before its timeout elapsed.
+            if (_charMap is WindowsAnsiCharMap ansi && ansi.FlushEscapeSequence())
+            {
+                DrainCharMap();
+            }
+
+            // Keep paste contents out of the key history used in crash reports.
+            _queuedKeys.Enqueue(PSKeyInfo.FromPaste(text));
+        }
+
+        private void DrainCharMap()
+        {
+            while (_charMap.KeyAvailable)
+            {
+                var key = PSKeyInfo.FromConsoleKeyInfo(_charMap.ReadKey());
+                _lastNKeys.Enqueue(key);
+                _queuedKeys.Enqueue(key);
             }
         }
 
@@ -340,6 +372,27 @@ namespace Microsoft.PowerShell
             return key;
         }
 
+        // Commands that prompt for a single key cannot consume a whole paste.
+        // End the prompt and let the input loop process the paste as one edit.
+        private static bool TryReadKey(out PSKeyInfo key)
+        {
+            key = ReadKey();
+            if (key.PasteText == null)
+            {
+                return true;
+            }
+
+            _singleton.PrependQueuedKeys(key);
+            return false;
+        }
+
+        private static bool TryReadCharacter(out char character)
+        {
+            bool gotKey = TryReadKey(out var key);
+            character = gotKey ? key.KeyChar : default;
+            return gotKey;
+        }
+
         private void PrependQueuedKeys(PSKeyInfo key)
         {
             if (_queuedKeys.Count > 0)
@@ -427,6 +480,16 @@ namespace Microsoft.PowerShell
 
                     _singleton._readLineReady = true;
                     _singleton._cancelReadCancellationToken = cancellationToken;
+                    if (console is VirtualTerminal terminal && terminal.SupportsBracketedPaste(_singleton._charMap))
+                    {
+                        _singleton._bracketedPaste ??= new BracketedPaste(_singleton.MapKey, _singleton.QueuePaste);
+                        console.Write(BracketedPaste.Enable);
+                    }
+                    else
+                    {
+                        _singleton._bracketedPaste = null;
+                    }
+
                     return _singleton.InputLoop();
                 }
                 catch (OperationCanceledException)
@@ -506,6 +569,10 @@ namespace Microsoft.PowerShell
                         // and some operating systems, it can cause a hang.
                         if (!_singleton._closingWaitHandle.WaitOne(0))
                         {
+                            if (_singleton._bracketedPaste != null)
+                            {
+                                console.Write(BracketedPaste.Disable);
+                            }
                             console.OutputEncoding = _singleton._initialOutputEncoding;
 
                             bool IsValid(ConsoleColor color)
@@ -667,6 +734,15 @@ namespace Microsoft.PowerShell
 
         void ProcessOneKey(PSKeyInfo key, Dictionary<PSKeyInfo, KeyHandler> dispatchTable, bool ignoreIfNoAction, object arg)
         {
+            if (key.PasteText != null)
+            {
+                if (key.PasteText.Length > 0)
+                {
+                    PasteText(key.PasteText);
+                }
+                return;
+            }
+
             var consoleKey = key.AsConsoleKeyInfo();
 
             // Our dispatch tables are built as much as possible in a portable way, so for example,

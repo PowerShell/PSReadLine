@@ -16,6 +16,8 @@ namespace Microsoft.PowerShell
         {
             KeyStr = s;
         }
+        internal string PasteText { get; private set; }
+        internal static PSKeyInfo FromPaste(string text) => new PSKeyInfo(nameof(ConsoleKey.NoName)) { PasteText = text };
         internal static PSKeyInfo From(char c) => new PSKeyInfo(c.ToString());
         internal static PSKeyInfo From(ConsoleKey key) => new PSKeyInfo(key.ToString());
         internal static PSKeyInfo WithAlt(char c) => new PSKeyInfo("Alt+" + c) { Alt = true };

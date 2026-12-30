@@ -20,8 +20,8 @@ namespace Microsoft.PowerShell
             int startingCursor = _singleton._current;
             StringBuilder deletedStr = new StringBuilder();
 
-            var nextKey = ReadKey();
-            while (nextKey != Keys.Escape && nextKey != Keys.Enter)
+            PSKeyInfo nextKey;
+            while (TryReadKey(out nextKey) && nextKey != Keys.Escape && nextKey != Keys.Enter)
             {
                 if (nextKey == Keys.Backspace)
                 {
@@ -58,7 +58,6 @@ namespace Microsoft.PowerShell
                     _singleton._current++;
                     _singleton.Render();
                 }
-                nextKey = ReadKey();
             }
 
             if (_singleton._current > startingCursor)
@@ -228,7 +227,11 @@ namespace Microsoft.PowerShell
         /// </summary>
         private static void ReplaceCharInPlace(ConsoleKeyInfo? key, object arg)
         {
-            var nextKey = ReadKey();
+            if (!TryReadKey(out var nextKey))
+            {
+                return;
+            }
+
             if (_singleton._buffer.Length > 0 && nextKey.KeyStr.Length == 1)
             {
                 _singleton.StartEditGroup();
@@ -256,8 +259,10 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void ViReplaceToChar(ConsoleKeyInfo? key = null, object arg = null)
         {
-            var keyChar = ReadKey().KeyChar;
-            ViReplaceToChar(keyChar, key, arg);
+            if (TryReadCharacter(out var keyChar))
+            {
+                ViReplaceToChar(keyChar, key, arg);
+            }
         }
 
         private static void ViReplaceToChar(char keyChar, ConsoleKeyInfo? key = null, object arg = null)
@@ -288,8 +293,10 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void ViReplaceToCharBackward(ConsoleKeyInfo? key = null, object arg = null)
         {
-            var keyChar = ReadKey().KeyChar;
-            ViReplaceToCharBack(keyChar, key, arg);
+            if (TryReadCharacter(out var keyChar))
+            {
+                ViReplaceToCharBack(keyChar, key, arg);
+            }
         }
 
         private static void ViReplaceToCharBack(char keyChar, ConsoleKeyInfo? key = null, object arg = null)
@@ -310,8 +317,10 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void ViReplaceToBeforeChar(ConsoleKeyInfo? key = null, object arg = null)
         {
-            var keyChar = ReadKey().KeyChar;
-            ViReplaceToBeforeChar(keyChar, key, arg);
+            if (TryReadCharacter(out var keyChar))
+            {
+                ViReplaceToBeforeChar(keyChar, key, arg);
+            }
         }
 
         private static void ViReplaceToBeforeChar(char keyChar, ConsoleKeyInfo? key = null, object arg = null)
@@ -333,8 +342,10 @@ namespace Microsoft.PowerShell
         /// </summary>
         public static void ViReplaceToBeforeCharBackward(ConsoleKeyInfo? key = null, object arg = null)
         {
-            var keyChar = ReadKey().KeyChar;
-            ViReplaceToBeforeCharBack(keyChar, key, arg);
+            if (TryReadCharacter(out var keyChar))
+            {
+                ViReplaceToBeforeCharBack(keyChar, key, arg);
+            }
         }
 
         private static void ViReplaceToBeforeCharBack(char keyChar, ConsoleKeyInfo? key = null, object arg = null)

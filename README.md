@@ -142,6 +142,29 @@ If you want to change the command line in some unimplmented way in your custom k
 [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition
 ```
 
+### Pasting multiple lines
+
+When bracketed paste is enabled and your terminal supports it, you can paste
+multiple lines at the prompt, review them, and press Enter to run them. You can
+undo the block in one step. As with the PSReadLine Paste command, tabs become
+four spaces. If a paste stops mid-transfer, pause, press Ctrl+C, and wait for
+the prompt before typing again.
+
+PSReadLine requests bracketed paste by default with Windows virtual terminal input.
+If your Windows terminal supports VT input, you can enable that mode with
+`$env:PSREADLINE_VTINPUT = '1'`. Set `$env:PSREADLINE_BRACKETEDPASTE` to `0` to
+disable bracketed paste or `1` to opt in on other compatible terminals. Changes
+take effect at the next prompt.
+
+The terminal needs to send the opening marker without a gap longer than
+`AnsiEscapeTimeout` between characters. If you see a partial marker at the
+prompt, cancel with Ctrl+C and use the PSReadLine Paste command instead.
+
+On Unix, some .NET versions lose the Escape character when the terminal splits a
+marker across reads. That can cause lines to be accepted prematurely or leave a
+paste unfinished. Leave the option off on affected systems and use the PSReadLine
+Paste key binding instead.
+
 ## Developing and Contributing
 
 Please see the [Contribution Guide][] for how to develop and contribute.
