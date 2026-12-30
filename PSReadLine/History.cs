@@ -753,7 +753,7 @@ namespace Microsoft.PowerShell
 
                     case CommandParameterAst param:
                         // Special-case the '-AsPlainText' parameter.
-                        if (string.Equals(param.ParameterName, "AsPlainText"))
+                        if (string.Equals(param.ParameterName, "AsPlainText", StringComparison.OrdinalIgnoreCase))
                         {
                             isSensitive = true;
                             break;
