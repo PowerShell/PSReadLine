@@ -217,6 +217,11 @@ static class PlatformWindows
             {
                 EnableAnsiInput(ref charMap);
             }
+            else if (charMap is WindowsAnsiCharMap)
+            {
+                // The host may have disabled VT input since the previous prompt.
+                charMap = new DotNetCharMap();
+            }
 
             // Is the TerminateOrphanedConsoleApps feature enabled?
             if (_allowedPids != null)

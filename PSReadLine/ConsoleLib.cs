@@ -19,6 +19,25 @@ namespace Microsoft.PowerShell.Internal
         private static Lazy<Func<bool, ConsoleKeyInfo>> _readKeyMethod = new Lazy<Func<bool, ConsoleKeyInfo>>(
             () => _readKeyOverride == null ? Console.ReadKey : _readKeyOverride);
 
+        internal bool SupportsBracketedPaste(ICharMap charMap)
+        {
+            if (_readKeyOverride != null || this is PlatformWindows.LegacyWin32Console ||
+                Console.IsOutputRedirected ||
+                string.Equals(Environment.GetEnvironmentVariable("TERM"), "dumb", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            // On Unix, Console.ReadKey can lose Escape when a read ends in ESC [.
+            // Enable by default only for the raw Windows VT input path.
+            return Environment.GetEnvironmentVariable("PSREADLINE_BRACKETEDPASTE") switch
+            {
+                "0" => false,
+                "1" => true,
+                _ => charMap is WindowsAnsiCharMap
+            };
+        }
+
         public int CursorLeft
         {
             get => Console.CursorLeft;

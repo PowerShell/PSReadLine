@@ -44,7 +44,12 @@ namespace Microsoft.PowerShell
             _textObjectSpan = GetRequestedTextObjectSpan(key.Value);
 
             // Handle text object
-            var textObjectKey = ReadKey();
+            if (!TryReadKey(out var textObjectKey))
+            {
+                ResetTextObjectState();
+                return;
+            }
+
             if (_viChordTextObjectsTable.TryGetValue(textObjectKey, out _))
             {
                 _singleton.ProcessOneKey(textObjectKey, _viChordTextObjectsTable, ignoreIfNoAction: true, arg: arg);

@@ -541,10 +541,9 @@ namespace Microsoft.PowerShell
             }
 
             char toFind = TryGetArgAsChar(arg);
-            if (toFind == '\0')
+            if (toFind == '\0' && !TryReadCharacter(out toFind))
             {
-                // Should we prompt?
-                toFind = ReadKey().KeyChar;
+                return;
             }
             for (int i = _singleton._current + 1; i < _singleton._buffer.Length; i++)
             {
@@ -579,10 +578,9 @@ namespace Microsoft.PowerShell
             }
 
             char toFind = TryGetArgAsChar(arg);
-            if (toFind == '\0')
+            if (toFind == '\0' && !TryReadCharacter(out toFind))
             {
-                // Should we prompt?
-                toFind = ReadKey().KeyChar;
+                return;
             }
             for (int i = _singleton._current - 1; i >= 0; i--)
             {

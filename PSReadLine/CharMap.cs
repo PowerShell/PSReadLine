@@ -105,32 +105,35 @@ namespace Microsoft.PowerShell
                     return true;
                 }
 
-                if (
-                    _addKeyIndex > 0 &&
-                    _pendingKeys[0].KeyChar == '\x1b' &&
-                    _escTimeoutStopwatch.ElapsedMilliseconds >= EscapeTimeout
-                )
-                {
-                    _readKeyIndexFrom = 0;
-                    // If two characters are waiting, it could be an Alt+<ch> sequence.
-                    // If there are more than two, we would have processed the sequence
-                    // before if it was valid.
-                    if (_addKeyIndex == 2)
-                    {
-                        ProcessAltSequence();
-                    }
-                    _readKeyIndexTo = _addKeyIndex;
-                    return true;
-                }
+                return _escTimeoutStopwatch.ElapsedMilliseconds >= EscapeTimeout && FlushEscapeSequence();
+            }
+        }
+
+        // A possible paste prefix can time out before the keys reach this map.
+        // In that case there is no need to wait for a second escape timeout.
+        internal bool FlushEscapeSequence()
+        {
+            if (_addKeyIndex == 0 || _pendingKeys[0].KeyChar != '\x1b')
+            {
                 return false;
             }
+
+            _readKeyIndexFrom = 0;
+            // Two waiting characters can be an Alt+<ch> sequence. Longer
+            // valid sequences would already have been processed.
+            if (_addKeyIndex == 2)
+            {
+                ProcessAltSequence();
+            }
+            _readKeyIndexTo = _addKeyIndex;
+            return true;
         }
 
         public bool InEscapeSequence
         {
             get
             {
-                return _pendingKeys[0].KeyChar == '\x1b' && _escTimeoutStopwatch.ElapsedMilliseconds < EscapeTimeout;
+                return _addKeyIndex > 0 && _pendingKeys[0].KeyChar == '\x1b' && _escTimeoutStopwatch.ElapsedMilliseconds < EscapeTimeout;
             }
         }
 
