@@ -110,6 +110,7 @@ namespace Test
             string[] expectedHistoryItems = new[] {
                 "gcm c*",
                 "ConvertTo-SecureString -AsPlainText -String abc -Force",
+                "ConvertTo-SecureString -asplaintext -String abc -Force",
                 "dir p*",
                 "Publish-Module -NuGetApiKey abc",
                 "ps c*",
@@ -1211,6 +1212,31 @@ namespace Test
             Test("bbbb", Keys("bbbb"));
             Test("cccc", Keys("cccc"));
             Test("aaaa", Keys(Enumerable.Repeat(_.UpArrow, 4)));
+        }
+    }
+
+    public class DefaultAddToHistoryHandlerTests
+    {
+        [Theory]
+        [InlineData("ConvertTo-SecureString -AsPlainText -String abc -Force", AddToHistoryOption.MemoryOnly)]
+        [InlineData("ConvertTo-SecureString -asplaintext -String abc -Force", AddToHistoryOption.MemoryOnly)]
+        [InlineData("ConvertTo-SecureString -ASPLAINTEXT -String abc -Force", AddToHistoryOption.MemoryOnly)]
+        [InlineData("Get-ChildItem -Path .", AddToHistoryOption.MemoryAndFile)]
+        public void AsPlainTextParameterMatchingIsCaseInsensitive(string command, AddToHistoryOption expected)
+        {
+            var previousRunspace = System.Management.Automation.Runspaces.Runspace.DefaultRunspace;
+            using var runspace = System.Management.Automation.Runspaces.RunspaceFactory.CreateRunspace();
+            runspace.Open();
+            System.Management.Automation.Runspaces.Runspace.DefaultRunspace = runspace;
+            try
+            {
+                var actual = PSConsoleReadLineOptions.DefaultAddToHistoryHandler(command);
+                Assert.Equal(expected, actual);
+            }
+            finally
+            {
+                System.Management.Automation.Runspaces.Runspace.DefaultRunspace = previousRunspace;
+            }
         }
     }
 }
